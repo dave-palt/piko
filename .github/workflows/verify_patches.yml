@@ -50,7 +50,7 @@ jobs:
       - name: Download morphe-cli
         run: |
           curl -fsSL -o morphe-cli.jar \
-            "https://github.com/MorpheApp/morphe-desktop/releases/download/v1.15.0/morphe-desktop-1.15.0-all.jar"
+            "https://github.com/MorpheApp/morphe-desktop/releases/download/v2.6.3/morphe-desktop-2.6.3-all.jar"
           java -jar morphe-cli.jar -V
 
       - name: Patch and require every default patch to apply
