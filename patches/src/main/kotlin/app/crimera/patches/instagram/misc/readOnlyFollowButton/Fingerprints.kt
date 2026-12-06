@@ -8,11 +8,12 @@ package app.crimera.patches.instagram.misc.readOnlyFollowButton
 
 import app.morphe.patcher.Fingerprint
 
-// Barcelona FollowButton composable (feed + reels post header, FollowButton.kt:58).
+// Barcelona FollowButton composable (feed + reels post header).
 // A01's p4 is the onClick Function0; the intrinsics null-check right after the
 // prologue move is the injection anchor.
+// 439: FollowButton.kt:58 — 452: FollowButton.kt:60.
 internal object FollowButtonFingerprint : Fingerprint(
-    strings = listOf("com.instagram.barcelona.common.ui.button.FollowButton (FollowButton.kt:58)"),
+    strings = listOf("com.instagram.barcelona.common.ui.button.FollowButton (FollowButton.kt:60)"),
     returnType = "V",
 )
 
