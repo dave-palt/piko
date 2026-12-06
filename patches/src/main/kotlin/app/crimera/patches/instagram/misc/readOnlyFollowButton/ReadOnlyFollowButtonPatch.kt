@@ -47,34 +47,56 @@ val readOnlyFollowButtonPatch =
         compatibleWith(COMPATIBILITY_INSTAGRAM)
 
         execute {
-            // ---- Site 1: Vgs.A01 (barcelona FollowButton, feed + reels) ----
+            // ---- Site 1: 0gEz.A01 (barcelona FollowButton, feed + reels) ----
             FollowButtonFingerprint.method.apply {
-                // The onClick Function0 (p4) is moved into vN in the prologue and
-                // immediately null-checked by a shared kotlin-intrinsics helper
-                // (435: 3l9.A0R, 439: 04l9.A0g — both `(Ljava/lang/Object;)V`).
-                // Anchor on that first null-check of the moved p4 instead of the
-                // helper's obfuscated name.
-                val p4MoveIndex =
-                    instructions.indexOfFirst {
-                        it.opcode == Opcode.MOVE_OBJECT_FROM16
-                    }
-                if (p4MoveIndex == -1) error("p4 prologue move not found in FollowButton")
+                // The onClick Function0 is static param p4. Its register is
+                // computed from the method layout (all params single-register,
+                // static method): firstParam = registerCount - incomingSize.
+                // Kotlin copies p4 through scratch moves and null-checks it
+                // with the intrinsics helper — 435/439 shape: (Object;)V via
+                // invoke-static/range; 452 shape: (Ljava/lang/Object;I)V via
+                // plain invoke-static. Anchor on the FIRST such null-check
+                // whose object arg traces back to p4 through move-object
+                // copies, and swap the checked register right before it.
+                val impl = implementation!!
+                val firstParamReg = impl.registerCount - parameterTypes.size
+                val onClickParamReg = firstParamReg + 4
 
-                val onClickReg = getInstruction(p4MoveIndex).registersUsed[0]
-
+                // scan for the null-check, absorbing p4 copy moves as we go
+                val copies = mutableSetOf(onClickParamReg)
                 val nullCheckIndex =
-                    instructions.withIndex()
-                        .drop(p4MoveIndex + 1)
-                        .firstOrNull { (_, ins) ->
-                            ins.opcode == Opcode.INVOKE_STATIC_RANGE &&
-                                ins.getReference<MethodReference>()?.let { ref ->
-                                    // null-check helper shape: single Object param, void return
-                                    ref.parameterTypes.size == 1 &&
-                                        ref.parameterTypes[0].toString() == "Ljava/lang/Object;" &&
-                                        ref.returnType == "V"
-                                } == true
-                        }?.index
+                    instructions.withIndex().firstOrNull { (_, ins) ->
+                        if (ins.opcode == Opcode.MOVE_OBJECT ||
+                            ins.opcode == Opcode.MOVE_OBJECT_16 ||
+                            ins.opcode == Opcode.MOVE_OBJECT_FROM16
+                        ) {
+                            val regs = ins.registersUsed
+                            if (regs.size == 2 && regs[1] in copies) {
+                                copies.add(regs[0])
+                            }
+                            return@firstOrNull false
+                        }
+                        val isInvoke =
+                            (ins.opcode == Opcode.INVOKE_STATIC || ins.opcode == Opcode.INVOKE_STATIC_RANGE)
+                        if (!isInvoke) return@firstOrNull false
+                        val ref = ins.getReference<MethodReference>() ?: return@firstOrNull false
+                        // kotlin-intrinsics null-check shapes: (Object;)V (435/439)
+                        // or (Object;I)V (452)
+                        val params = ref.parameterTypes
+                        val isNullCheckShape =
+                            ref.returnType == "V" && (
+                                (params.size == 1 && params[0].toString() == "Ljava/lang/Object;") ||
+                                    (params.size == 2 &&
+                                        params[0].toString() == "Ljava/lang/Object;" &&
+                                        params[1].toString() == "I")
+                                )
+                        if (!isNullCheckShape) return@firstOrNull false
+                        ins.registersUsed.firstOrNull() in copies
+                    }?.index
                         ?: error("Function0 null-check not found after p4 move in FollowButton")
+
+                val nullCheckIns = getInstruction(nullCheckIndex)
+                val onClickReg = nullCheckIns.registersUsed.first()
 
                 // Inserted before the null-check: when the toggle is on, the
                 // onClick register is replaced by the shared no-op lambda. The
