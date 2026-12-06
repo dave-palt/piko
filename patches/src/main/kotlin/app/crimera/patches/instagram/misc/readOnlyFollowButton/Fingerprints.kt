@@ -35,29 +35,32 @@ internal object IgdsFollowButtonComponentFingerprint : Fingerprint(
 // and similar non-compose surfaces) funnels its click listener through this
 // class's wiring method, whose attach calls are the injection sites.
 //
-// The obfuscated param names rotate every release (435: X/5b5.A05, 439:
-// X/07eP.A05 with LX/02tG; etc.), so the method is pinned by SHAPE instead:
-// static, short obfuscated name, exactly 11 params ending in Z,Z,Z with a
-// UserSession param, and containing an (OnClickListener, View) attach call.
+// The method evolves every release (435: X/5b5.A05 11 params, 439:
+// X/07eP.A05 11 params, 452: X/0PMI;.A01 18 params), so pin by SHAPE:
+// static short-named method with a UserSession param, >=2 String params,
+// multiple trailing booleans, and >=2 (OnClickListener, View) attach calls.
+// 452 verified: X/0PMI;.A01 — 18 params, 3x 00JI.A00 attaches.
 internal object ViewFollowButtonWiringFingerprint : Fingerprint(
     custom = { method, _ ->
         val params = method.parameterTypes
         method.name.length <= 4 &&
             AccessFlags.STATIC.isSet(method.accessFlags) &&
-            params.size == 11 &&
-            params[8].toString() == "Z" &&
-            params[9].toString() == "Z" &&
-            params[10].toString() == "Z" &&
-            params.any { it.toString() == "Lcom/instagram/common/session/UserSession;" } &&
-            method.implementation?.instructions?.any { ins ->
-                ins.opcode == Opcode.INVOKE_STATIC &&
-                    (ins as? ReferenceInstruction)?.reference.let { ref ->
-                        ref is MethodReference &&
-                            ref.parameterTypes.size == 2 &&
-                            ref.parameterTypes[0].toString() == "Landroid/view/View${'$'}OnClickListener;" &&
-                            ref.parameterTypes[1].toString() == "Landroid/view/View;" &&
-                            ref.returnType == "V"
-                    }
+            params.size >= 11 &&
+            params[2].toString() == "Lcom/instagram/common/session/UserSession;" &&
+            params.count { it.toString() == "Ljava/lang/String;" } >= 2 &&
+            params.count { it.toString() == "Z" } >= 3 &&
+            method.implementation?.instructions?.let { insns ->
+                val attaches = insns.count { ins ->
+                    ins.opcode == Opcode.INVOKE_STATIC &&
+                        (ins as? ReferenceInstruction)?.reference.let { ref ->
+                            ref is MethodReference &&
+                                ref.parameterTypes.size == 2 &&
+                                ref.parameterTypes[0].toString() == "Landroid/view/View${'$'}OnClickListener;" &&
+                                ref.parameterTypes[1].toString() == "Landroid/view/View;" &&
+                                ref.returnType == "V"
+                        }
+                }
+                attaches >= 2
             } == true
     },
 )
