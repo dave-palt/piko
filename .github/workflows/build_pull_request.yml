@@ -29,7 +29,7 @@ jobs:
       - name: Build with Gradle
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./gradlew clean buildAndroid
+        run: ./gradlew clean buildAndroid --info --stacktrace
 
       - name: Upload patches bundle
         uses: actions/upload-artifact@v7
