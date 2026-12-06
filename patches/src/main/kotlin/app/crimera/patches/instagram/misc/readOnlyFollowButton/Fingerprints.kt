@@ -7,6 +7,10 @@
 package app.crimera.patches.instagram.misc.readOnlyFollowButton
 
 import app.morphe.patcher.Fingerprint
+import com.android.tools.smali.dexlib2.AccessFlags
+import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
 // Barcelona FollowButton composable (feed + reels post header).
 // A01's p4 is the onClick Function0; the intrinsics null-check right after the
@@ -29,28 +33,31 @@ internal object IgdsFollowButtonComponentFingerprint : Fingerprint(
 // Classic view wiring chokepoint — the follow-button controller class.
 // Every view-based follow button (home-feed inline_follow_button row header,
 // and similar non-compose surfaces) funnels its click listener through this
-// class's wiring method, whose 003D.A00(listener, view) attach calls are the
-// injection sites.
+// class's wiring method, whose attach calls are the injection sites.
 //
-// 435: X/5b5.A05 (11-param signature, 0es.A00 attach).
-// 439: X/07eP.A05(02tG, 07YW, UserSession, 07hU, 01xd, String, String, String,
-//      Z, Z, Z)V with 003D.A00 attaches (0JnG experiment / 07hW default follow
-//      action / long-click listener). The full 11-param signature is unique
-//      app-wide (verified by grep in 439; the only other matches are callers).
+// The obfuscated param names rotate every release (435: X/5b5.A05, 439:
+// X/07eP.A05 with LX/02tG; etc.), so the method is pinned by SHAPE instead:
+// static, short obfuscated name, exactly 11 params ending in Z,Z,Z with a
+// UserSession param, and containing an (OnClickListener, View) attach call.
 internal object ViewFollowButtonWiringFingerprint : Fingerprint(
-    name = "A05",
-    parameters = listOf(
-        "LX/02tG;",
-        "LX/07YW;",
-        "Lcom/instagram/common/session/UserSession;",
-        "LX/07hU;",
-        "LX/01xd;",
-        "Ljava/lang/String;",
-        "Ljava/lang/String;",
-        "Ljava/lang/String;",
-        "Z",
-        "Z",
-        "Z",
-    ),
-    returnType = "V",
+    custom = { method, _ ->
+        val params = method.parameterTypes
+        method.name.length <= 4 &&
+            AccessFlags.STATIC.isSet(method.accessFlags) &&
+            params.size == 11 &&
+            params[8].toString() == "Z" &&
+            params[9].toString() == "Z" &&
+            params[10].toString() == "Z" &&
+            params.any { it.toString() == "Lcom/instagram/common/session/UserSession;" } &&
+            method.implementation?.instructions?.any { ins ->
+                ins.opcode == Opcode.INVOKE_STATIC &&
+                    (ins as? ReferenceInstruction)?.reference.let { ref ->
+                        ref is MethodReference &&
+                            ref.parameterTypes.size == 2 &&
+                            ref.parameterTypes[0].toString() == "Landroid/view/View${'$'}OnClickListener;" &&
+                            ref.parameterTypes[1].toString() == "Landroid/view/View;" &&
+                            ref.returnType == "V"
+                    }
+            } == true
+    },
 )
