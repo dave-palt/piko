@@ -6,6 +6,7 @@
 
 package app.crimera.patches.instagram.links.sanitizeShareLinks
 
+import app.crimera.patches.instagram.links.shareLinks.hookShareLinks
 import app.crimera.patches.instagram.links.shareLinks.shareLinksPatch
 import app.crimera.patches.instagram.utils.Constants.COMPATIBILITY_INSTAGRAM
 import app.crimera.patches.instagram.utils.Constants.LINKS_DESCRIPTOR
