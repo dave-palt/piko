@@ -56,12 +56,13 @@ public final class SessionBackup {
      * Obfuscated cask plumbing, rotates between IG versions:
      * 435: loader X.2xf.A00(Context,String,long,boolean) -> cask X.2wz (editor AuT, putString G8l)
      * 439: loader X.02ji.A00(same shape) -> cask X.02jd (editor B73, putString GHB)
+     * 452: loader X.08hU.A00(same shape) -> cask X.08hS (getAll/BC6 editor, putString kept shape-found)
      * The editor accessor and putString are looked up reflectively by shape
      * (no-arg method returning an object with apply(); (String,String)V
      * method on the editor), so method-name rotation alone won't break it.
      */
-    private static final String CLASS_PREF_LOADER = "X.02ji";
-    private static final String CLASS_CASK_PREFS = "X.02jd";
+    private static final String CLASS_PREF_LOADER = "X.08hU";
+    private static final String CLASS_CASK_PREFS = "X.08hS";
     private static final String AUTH_HEADER_PREFS = "AuthHeaderPrefs";
 
     private SessionBackup() {}
