@@ -20,8 +20,8 @@ import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.smali.ExternalLabel
-import app.morphe.util.getReference
-import app.morphe.util.registersUsed
+import app.morphe.patcher.util.getReference
+import app.morphe.patcher.util.registersUsed
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 
@@ -45,7 +45,7 @@ private fun MutableMethod.forceNoMetaAiButton() {
                 instruction.getReference<FieldReference>()?.let { ref ->
                     ref.name == "A08"
                 } == true
-        } ?: error("A08 boolean gate read not found in ${this.name}")
+        } ?: return // V1/V2 variants ship both; not every variant carries the gate.
 
     val igetIndex = gateRead.index
     if (igetIndex + 1 >= instructions.size) error("no branch after A08 gate read in ${this.name}")
@@ -83,15 +83,30 @@ val disableMetaAiPatch =
 
             // DM inbox search bar: the Meta AI button/icon variant is gated by
             // 64-bit MobileConfig params (not the flags above), so the button
-            // survives the kills. Zero the A08 gate in the three composables
-            // that read it. Existing Meta AI chat threads stay openable.
-            SearchBarContentFingerprint.method.apply { forceNoMetaAiButton() }
-            SearchBarIconFingerprint.method.apply { forceNoMetaAiButton() }
-            MetaAiCustomActionButtonFingerprint.method.apply { forceNoMetaAiButton() }
-
-            // DM inbox search overlay "Ask Meta AI" result row (classic view
-            // binder, not compose) — reads the same A08 gate.
-            MetaAiSearchRowFingerprint.method.apply { forceNoMetaAiButton() }
+            // survives the kills. Zero the A08 gate in the composables that
+            // read it. 452 ships V1/V2 roll-out variants — patch whichever
+            // carry the gate; both must fail for this to be a regression.
+            // Existing Meta AI chat threads stay openable.
+            val searchBarTargets =
+                listOf(
+                    "SearchBarContent" to listOf(SearchBarContentV1Fingerprint, SearchBarContentV2Fingerprint),
+                    "SearchBarIcon" to listOf(SearchBarIconV1Fingerprint, SearchBarIconV2Fingerprint),
+                    "MetaAiCustomActionButton" to listOf(
+                        MetaAiCustomActionButtonV1Fingerprint,
+                        MetaAiCustomActionButtonV2Fingerprint,
+                    ),
+                    "MetaAiSearchRow" to listOf(MetaAiSearchRowFingerprint),
+                )
+            searchBarTargets.forEach { (name, fps) ->
+                val patched = fps.count { fp ->
+                    runCatching { fp.method.apply { forceNoMetaAiButton() } }.isSuccess
+                }
+                if (patched == 0) {
+                    throw app.morphe.patcher.patch.PatchException(
+                        "Disable Meta AI: none of the ${fps.size} variants matched for $name",
+                    )
+                }
+            }
 
             // Network-level block: rewrite the endpoint path at the central
             // REST funnel so Meta AI requests can never be built, regardless

@@ -22,7 +22,7 @@ jobs:
           # Keep in sync with the stable AppTarget in
           # patches/.../instagram/utils/Constants.kt and with the asset
           # name on the `apk-bases` release tag.
-          - version: '439.0.0.37.89'
+          - version: '452.1.0.53.64'
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -50,7 +50,7 @@ jobs:
       - name: Download morphe-cli
         run: |
           curl -fsSL -o morphe-cli.jar \
-            "https://github.com/MorpheApp/morphe-desktop/releases/download/v1.15.0/morphe-desktop-1.15.0-all.jar"
+            "https://github.com/MorpheApp/morphe-desktop/releases/download/v2.6.3/morphe-desktop-2.6.3-all.jar"
           java -jar morphe-cli.jar -V
 
       - name: Patch and require every default patch to apply
