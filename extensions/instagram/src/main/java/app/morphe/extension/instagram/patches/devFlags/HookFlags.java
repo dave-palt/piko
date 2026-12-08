@@ -174,6 +174,13 @@ public class HookFlags {
         BOOL_FLAGS.put("94546::21", true);  //igd_android_inbox_search_experiments::remove_ask_meta_ai_prompts (positive-remove)
         BOOL_FLAGS.put("94598::135", false); //ig_search_client_multi_turn_search::is_android_large_ask_meta_ai_enabled
         BOOL_FLAGS.put("109855::26", true);  //direct_android_core_messaging_26h1::remove_ai_pill (positive-remove)
+        // 452 share-sheet + Muse surfaces (Disable Meta AI toggle):
+        BOOL_FLAGS.put("122162::2", false);  //ig_android_meta_ai_2_share_sheet::pin_meta_ai_enabled (unpins Meta AI row)
+        BOOL_FLAGS.put("122162::0", false);  //ig_android_meta_ai_2_share_sheet::force_eligibility_on
+        BOOL_FLAGS.put("138592", false);     //basel4a_muse_link_sticker (enable_creation/consumption/destination_link)
+        BOOL_FLAGS.put("140048", false);     //ig_android_shop_with_muse (prompt sheet, reels/feed CTAs, feed muse pills)
+        BOOL_FLAGS.put("141248", false);     //ig_stories_muse_add_yours
+        BOOL_FLAGS.put("141483", false);     //ig_studio_muse_saved_upsell
         // Upstream v3.9.0 commented these two out (server-side dependent);
         // our metaAiFlags() keeps them under the disable_meta_ai toggle instead.
     }
