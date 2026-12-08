@@ -34,12 +34,13 @@ private fun readsVideoUrlType(method: Method): Boolean =
     } == true
 
 /**
- * X/08iu.A00(LX/03oL;)VideoUrlImpl — playback picker for the 03oL media DTO:
- * prefers type==100 else max-width. Single return site.
+ * Playback picker for the media DTO — prefers type==100 else max-width. Single return site.
+ * 439: X/08iu.A00(LX/03oL;) — 452: X/02dM.A00(LX/00q5;). The DTO type rotates every
+ * release, so match by shape only (unique per scan: single-param returning VideoUrlImpl
+ * that reads the variant-type field).
  */
 internal object VideoUrlPickerA00Fingerprint : Fingerprint(
     returnType = VIDEO_URL_IMPL,
-    parameters = listOf("LX/03oL;"),
     custom = { method, _ -> readsVideoUrlType(method) },
 )
 
