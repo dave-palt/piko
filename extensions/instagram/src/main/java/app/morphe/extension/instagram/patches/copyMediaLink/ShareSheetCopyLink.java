@@ -334,6 +334,162 @@ public class ShareSheetCopyLink {
      * super. Fields are assigned later in onViewCreated, so the actual row
      * insertion is posted to run after the method completes.
      */
+    /**
+     * Hides the "Muse" action tile in the share sheet's bottom strip (452:
+     * Meta AI's Add-Yours prompts row, server-fed via MuseSharePromptsQuery).
+     * The tile is data-driven and loads after the sheet opens, so retries a
+     * few times. Gated on the Disable Meta AI toggle.
+     */
+    public static void hideMuseTile(Object fragment, View view) {
+        try {
+            if (!(view instanceof ViewGroup)) {
+                return;
+            }
+            Logger.printInfo(() -> "ShareSheetCopyLink: hideMuseTile gate disableMetaAi=" + Pref.disableMetaAi());
+            if (!Pref.disableMetaAi()) {
+                return;
+            }
+            final ViewGroup root = (ViewGroup) view;
+            final int[] attempt = {0};
+            Runnable task = new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        hideMuseTileAllWindows(root);
+                        // Retry the FULL window: the strip renders late, so an
+                        // early success (the invisible flat twin) must not
+                        // stop the passes.
+                        if (attempt[0]++ < 40) {
+                            if (attempt[0] == 40) {
+                                dumpTree(root, 0);
+                            }
+                            root.postDelayed(this, 500);
+                        }
+                    } catch (Exception e) {
+                        Logger.printException(() -> "ShareSheetCopyLink hideMuseTile pass", e);
+                    }
+                }
+            };
+            root.post(task);
+        } catch (Exception e) {
+            Logger.printException(() -> "ShareSheetCopyLink hideMuseTile", e);
+        }
+    }
+
+    /**
+     * The visible action strip can live in a separate dialog window, so walk every
+     * attached window root, not just the fragment view. Falls back to the fragment
+     * root when reflection is blocked.
+     */
+    @SuppressWarnings("unchecked")
+    private static boolean hideMuseTileAllWindows(ViewGroup fallbackRoot) {
+        boolean any = false;
+        java.util.List<android.view.View> roots = null;
+        try {
+            Class<?> wmg = Class.forName("android.view.WindowManagerGlobal");
+            Object inst = wmg.getDeclaredMethod("getInstance").invoke(null);
+            // Meta-reflection: the caller becomes java.lang.reflect, bypassing
+            // the hidden-API restriction on mViews.
+            java.lang.reflect.Method metaGetField = Class.class.getDeclaredMethod("getDeclaredField", String.class);
+            java.lang.reflect.Field f = (java.lang.reflect.Field) metaGetField.invoke(wmg, "mViews");
+            f.setAccessible(true);
+            roots = (java.util.List<android.view.View>) f.get(inst);
+        } catch (Throwable t) {
+            Logger.printException(() -> "ShareSheetCopyLink all-windows lookup failed", t);
+        }
+        if (roots != null) {
+            for (android.view.View v : roots) {
+                if (v instanceof ViewGroup && v.isAttachedToWindow()) {
+                    any |= hideMuseTileDeep((ViewGroup) v);
+                }
+            }
+        } else {
+            any = hideMuseTileDeep(fallbackRoot);
+        }
+        return any;
+    }
+
+    /** Depth-first: find a TextView labelled "Muse" (brand name, never localized) and hide its tile. */
+    private static boolean hideMuseTileDeep(ViewGroup root) {
+        // Keep walking after a hit: 452 renders BOTH an invisible flat label
+        // (direct child of root) and the visible strip tile in a nested
+        // RoundedCornerConstraintLayout — all instances must go.
+        boolean any = false;
+        for (int i = 0; i < root.getChildCount(); i++) {
+            android.view.View child = root.getChildAt(i);
+            CharSequence desc = child.getContentDescription();
+            // Strip tiles carry the label as contentDescription (icon) or text (label) —
+            // hide the outermost muse-marked container, else the view itself.
+            if (desc != null && desc.toString().replaceAll("[^\\p{L}\\p{N}]", "").equals("Muse")) {
+                android.view.View target = child;
+                android.view.ViewParent pp = child.getParent();
+                while (pp instanceof android.view.View pv && pv != root
+                        && pv.getContentDescription() != null
+                        && pv.getContentDescription().toString().contains("Muse")) {
+                    target = pv;
+                    pp = pv.getParent();
+                }
+                target.setVisibility(android.view.View.GONE);
+                Logger.printInfo(() -> "ShareSheetCopyLink: hid Muse tile (desc)");
+                any = true;
+            }
+            if (child instanceof android.widget.TextView) {
+                CharSequence text = ((android.widget.TextView) child).getText();
+                if (text != null && text.toString().replaceAll("[^\\p{L}\\p{N}]", "").equals("Muse")) {
+                    android.view.View tile = (android.view.View) child.getParent();
+                    if (tile != null && tile != root) {
+                        tile.setVisibility(android.view.View.GONE);
+                    } else {
+                        child.setVisibility(android.view.View.GONE);
+                        for (int j = 0; j < root.getChildCount(); j++) {
+                            android.view.View sib = root.getChildAt(j);
+                            CharSequence d = sib.getContentDescription();
+                            if (sib != child && d != null && d.toString().contains("Muse")) {
+                                sib.setVisibility(android.view.View.GONE);
+                            }
+                        }
+                    }
+                    Logger.printInfo(() -> "ShareSheetCopyLink: hid Muse tile");
+                    any = true;
+                }
+            }
+            if (child instanceof ViewGroup && hideMuseTileDeep((ViewGroup) child)) {
+                any = true;
+            }
+        }
+        return any;
+    }
+
+    /** Debug: dump the sheet view tree (class / id / text / desc) when the Muse tile isn't found. */
+    private static void dumpTree(ViewGroup root, int depth) {
+        if (depth > 14) return;
+        StringBuilder sb = new StringBuilder();
+        dumpTreeInner(root, depth, sb);
+        final String out = sb.toString();
+        Logger.printInfo(() -> "ShareSheetCopyLink TREE:\n" + out);
+    }
+
+    private static void dumpTreeInner(android.view.View view, int depth, StringBuilder sb) {
+        StringBuilder line = new StringBuilder();
+        for (int i = 0; i < depth; i++) line.append("  ");
+        line.append(view.getClass().getName());
+        if (view instanceof android.widget.TextView) {
+            CharSequence t = ((android.widget.TextView) view).getText();
+            line.append(" text=").append(t);
+        }
+        CharSequence desc = view.getContentDescription();
+        if (desc != null) line.append(" desc=").append(desc);
+        String cn = view.getContentDescription() != null ? null : null;
+        line.append(" id=").append(view.getId());
+        sb.append(line).append('\n');
+        if (view instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) view;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                dumpTreeInner(g.getChildAt(i), depth + 1, sb);
+            }
+        }
+    }
+
     public static void addCopyLinkRow(Object fragment, View view) {
         try {
             if (!(view instanceof ViewGroup)) {

@@ -83,6 +83,7 @@ val shareSheetCopyLinkPatch =
                     superCallIndex + 1,
                     """
                     invoke-static {v$thisRegister, v$viewRegister}, $SHARE_SHEET_COPY_LINK_CLASS->addCopyLinkRow(Ljava/lang/Object;Landroid/view/View;)V
+                    invoke-static {v$thisRegister, v$viewRegister}, $SHARE_SHEET_COPY_LINK_CLASS->hideMuseTile(Ljava/lang/Object;Landroid/view/View;)V
                     """.trimIndent(),
                 )
 
