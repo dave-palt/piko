@@ -15,6 +15,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.util.getFreeRegisterProvider
 import app.morphe.patcher.util.getReference
 import app.morphe.patcher.util.registersUsed
 import com.android.tools.smali.dexlib2.Opcode
@@ -56,20 +57,43 @@ internal object MediaOverlayPayloadGetterFingerprint : Fingerprint(
  * positive (X/01gB, product tagging) shipped in the first attempt.)
  */
 internal object CoverBuilderEligibilityFingerprint : Fingerprint(
-    returnType = "LX/0DxY;",
     custom = { methodDef, _ ->
         val impl = methodDef.implementation
         if (impl == null) {
             false
         } else {
-            val insns = impl.instructions.toList()
-            var found = false
-            var i = 0
-            while (!found && i + 5 < insns.size) {
-                found = isMediaBooleanGate(insns, i) && isMediaBooleanGate(insns, i + 3)
-                i++
+            // 439: X/0740.A00 ret 0DxY — 452: X/04fS.A02 ret 06iI. The cover-config
+            // type rotates, so pin by shape: takes the Media, has the double
+            // Media->()Z eligibility gate, and consults the payload getter (Media
+            // no-arg -> MediaOverlayPayloadSchemaIntf).
+            val takesMedia = methodDef.parameterTypes
+                .any { it.toString() == "Lcom/instagram/feed/media/Media;" }
+            if (!takesMedia) {
+                false
+            } else {
+                val insns = impl.instructions.toList()
+                var found = false
+                var callsPayloadGetter = false
+                var i = 0
+                while (i < insns.size) {
+                    if (!found && i + 5 < insns.size) {
+                        found = isMediaBooleanGate(insns, i) && isMediaBooleanGate(insns, i + 3)
+                    }
+                    if (!callsPayloadGetter && insns[i] is ReferenceInstruction) {
+                        val r = (insns[i] as ReferenceInstruction).reference
+                        if (r is MethodReference &&
+                            r.definingClass == "Lcom/instagram/feed/media/Media;" &&
+                            r.parameterTypes.isEmpty() &&
+                            r.returnType == "Lcom/instagram/api/schemas/MediaOverlayPayloadSchemaIntf;"
+                        ) {
+                            callsPayloadGetter = true
+                        }
+                    }
+                    if (found && callsPayloadGetter) break
+                    i++
+                }
+                found && callsPayloadGetter
             }
-            found
         }
     },
 )
@@ -209,11 +233,15 @@ val spoilerShieldPatch =
             MediaOverlayPayloadGetterFingerprint.method.apply {
                 val retIndex = instructions.indexOfLast { it.opcode == Opcode.RETURN_OBJECT }
                 require(retIndex >= 0) { "spoiler shield: no return-object in payload getter" }
-                val loadInsn = getInstruction(retIndex - 1)
-                require(
-                    loadInsn.opcode == Opcode.IGET_OBJECT,
-                ) { "spoiler shield: payload getter does not load a field before returning" }
-                val payloadReg = loadInsn.registersUsed[0]
+                // 439 shape: iget-object payload; return. 452 shape: lazy-init from
+                // LiveTree (media_overlay_info opt-in) with a single-exit return —
+                // in both, the RETURN_OBJECT's own register holds the payload, so
+                // swap that register right before the return.
+                val retInsn = getInstruction(retIndex)
+                require(retInsn.opcode == Opcode.RETURN_OBJECT) {
+                    "spoiler shield: unexpected payload getter exit"
+                }
+                val payloadReg = retInsn.registersUsed[0]
 
                 addInstructions(
                     retIndex,
@@ -250,11 +278,20 @@ val spoilerShieldPatch =
                 gateSites.sortedByDescending { it.first }.forEach { (invokeIndex, baseReg) ->
                     val moveResultIndex = invokeIndex + 1
                     val resultReg = getInstruction(moveResultIndex).registersUsed[0]
+                    // 452: the builder is a huge method — gate/result registers sit
+                    // above v15 and invoke-static args are 4-bit. Shuttle through
+                    // patcher-allocated 4-bit scratch registers.
+                    val freeRegs = getFreeRegisterProvider(moveResultIndex + 1, 2)
+                    val scratchInt = freeRegs.getFreeRegister4Bit()
+                    val scratchObj = freeRegs.getFreeRegister4Bit()
                     addInstructions(
                         moveResultIndex + 1,
                         """
-                        invoke-static {v$resultReg, v$baseReg}, $PATCHES_DESCRIPTOR/spoiler/SpoilerShield;->forceCoverEligibility(ZLjava/lang/Object;)Z
-                        move-result v$resultReg
+                        move/from16 v$scratchInt, v$resultReg
+                        move-object/from16 v$scratchObj, v$baseReg
+                        invoke-static {v$scratchInt, v$scratchObj}, $PATCHES_DESCRIPTOR/spoiler/SpoilerShield;->forceCoverEligibility(ZLjava/lang/Object;)Z
+                        move-result v$scratchInt
+                        move/from16 v$resultReg, v$scratchInt
                         """.trimIndent(),
                     )
                 }
@@ -264,6 +301,10 @@ val spoilerShieldPatch =
             // iput is null for normal posts and the binder paints nothing. Rewrite it
             // through the extension keyed by the payload title (fabrication stashed the
             // title-token -> thumbnail URL map entry).
+            // 452: the cover-config write moved out of the builder entirely (no
+            // ImageUrl iput / getTitle call in 04fS.A02) — skip without failing.
+            // The blur + reason text still render via hooks A/B.
+            runCatching {
             CoverBuilderEligibilityFingerprint.method.apply {
                 val a01PutIndex: Int =
                     instructions.indexOfFirst {
@@ -292,15 +333,23 @@ val spoilerShieldPatch =
                 require(titleCallIndex >= 0) { "spoiler shield: getTitle call not found in cover builder" }
                 val titleReg: Int = getInstruction(titleCallIndex + 1).registersUsed[0]
 
+                // 452: url/title registers may sit above v15 — shuttle via 4-bit scratch.
+                val freeRegs = getFreeRegisterProvider(a01PutIndex, 2)
+                val scratchInt = freeRegs.getFreeRegister4Bit()
+                val scratchObj = freeRegs.getFreeRegister4Bit()
                 addInstructions(
                     a01PutIndex,
                     """
-                    invoke-static {v$urlReg, v$titleReg}, $PATCHES_DESCRIPTOR/spoiler/SpoilerShield;->coverImage(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-                    move-result-object v$urlReg
-                    check-cast v$urlReg, Lcom/instagram/common/typedurl/ImageUrl;
+                    move-object/from16 v$scratchInt, v$urlReg
+                    move-object/from16 v$scratchObj, v$titleReg
+                    invoke-static {v$scratchInt, v$scratchObj}, $PATCHES_DESCRIPTOR/spoiler/SpoilerShield;->coverImage(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+                    move-result-object v$scratchInt
+                    check-cast v$scratchInt, Lcom/instagram/common/typedurl/ImageUrl;
+                    move-object/from16 v$urlReg, v$scratchInt
                     """.trimIndent(),
                 )
             }
+            }.getOrNull() // 452: no A01 iput site — hook C obsolete in the builder
 
             // Hook D: force the feed row controller's two cover-path entry flags. On a
             // normal post both are false and the cover block (builder + hooks B/C) is
@@ -312,6 +361,10 @@ val spoilerShieldPatch =
             // rewrite each gate's boolean in place (Z register, single consumer).
             // ONLY the gates within the window right before the builder invoke — the
             // method holds many unrelated boolean gates.
+            // 452: the row binders (0mD6.A01 / 0pG1.A01) invoke the cover builder
+            // UNCONDITIONALLY — no row-level gates remain, so hooks D/E have no
+            // injection site and are skipped without failing the patch.
+            runCatching {
             FeedRowCoverGateFingerprint.method.apply {
                 val builderInvokeIndex =
                     instructions.indexOfFirst {
@@ -359,6 +412,7 @@ val spoilerShieldPatch =
                     )
                 }
             }
+            }.getOrNull() // 452: row gates gone — hook D obsolete, skip if unmatched
 
             // Hook E: the LIVE Litho feed row builder. Two injections:
             //   E1 — the 01As.A0d entry gate: OR our row verdict in (branch-skip idiom,
@@ -366,6 +420,7 @@ val spoilerShieldPatch =
             //   E2 — the 017x.A00 selector: when our verdict says cover and stock selects
             //        the server-Bloks arm, force the local-builder arm (we have no Bloks
             //        tree; the local arm is where hooks B/C render the fabricated cover).
+            runCatching {
             LiveRowCoverGateFingerprint.method.apply {
                 // E1: iget-boolean v0, v2, 01As;->A0d:Z / if-eqz v0, :cond_666
                 val gateIndex = instructions.indexOfFirst {
@@ -455,6 +510,7 @@ val spoilerShieldPatch =
                     )
                 }
             }
+            }.getOrNull() // 452: compose header calls the builder directly — hook E obsolete, skip if unmatched
 
             enableSettings("spoilerShield")
         }
