@@ -175,12 +175,29 @@ public class HookFlags {
         BOOL_FLAGS.put("94598::135", false); //ig_search_client_multi_turn_search::is_android_large_ask_meta_ai_enabled
         BOOL_FLAGS.put("109855::26", true);  //direct_android_core_messaging_26h1::remove_ai_pill (positive-remove)
         // 452 share-sheet + Muse surfaces (Disable Meta AI toggle):
+        // param-level kills — the share rows read individual params, so
+        // whole-flag entries don't cover them.
         BOOL_FLAGS.put("122162::2", false);  //ig_android_meta_ai_2_share_sheet::pin_meta_ai_enabled (unpins Meta AI row)
         BOOL_FLAGS.put("122162::0", false);  //ig_android_meta_ai_2_share_sheet::force_eligibility_on
-        BOOL_FLAGS.put("138592", false);     //basel4a_muse_link_sticker (enable_creation/consumption/destination_link)
-        BOOL_FLAGS.put("140048", false);     //ig_android_shop_with_muse (prompt sheet, reels/feed CTAs, feed muse pills)
-        BOOL_FLAGS.put("141248", false);     //ig_stories_muse_add_yours
-        BOOL_FLAGS.put("141483", false);     //ig_studio_muse_saved_upsell
+        BOOL_FLAGS.put("145349::1", false);  //ig4a_meta_ai_share_tile::retention_enabled
+        BOOL_FLAGS.put("145349::3", false);  //ig4a_meta_ai_share_tile::acquisition_enabled
+        BOOL_FLAGS.put("145349::4", false);  //ig4a_meta_ai_share_tile::acquisition_entry_context_enabled
+        BOOL_FLAGS.put("145349::6", false);  //ig4a_meta_ai_share_tile::acquisition_stories_entry_context_enabled
+        BOOL_FLAGS.put("138592::0", false);  //basel4a_muse_link_sticker::enable_creation
+        BOOL_FLAGS.put("138592::1", false);  //basel4a_muse_link_sticker::enable_consumption
+        BOOL_FLAGS.put("140048::0", false);  //ig_android_shop_with_muse::enable_prompt_sheet
+        BOOL_FLAGS.put("140048::1", false);  //ig_android_shop_with_muse::enable_reels_cta
+        BOOL_FLAGS.put("140048::2", false);  //ig_android_shop_with_muse::enable_feed_cta
+        BOOL_FLAGS.put("140048::3", false);  //ig_android_shop_with_muse::enable_feed_muse_pills
+        BOOL_FLAGS.put("140048::8", false);  //ig_android_shop_with_muse::enable_send_message_to_muse_in_igd (share-sheet Muse row)
+        BOOL_FLAGS.put("140048::9", false);  //ig_android_shop_with_muse::prefix_url_in_share_sheet
+        BOOL_FLAGS.put("140048::10", false); //ig_android_shop_with_muse::enable_muse_recipient_grid
+        BOOL_FLAGS.put("140048::14", false); //ig_android_shop_with_muse::enable_iab_entry_point
+        BOOL_FLAGS.put("140048::20", false); //ig_android_shop_with_muse::enable_dynamic_prompts_for_share_sheet
+        BOOL_FLAGS.put("141248::0", false);  //ig_stories_muse_add_yours::enable_muse_add_yours
+        BOOL_FLAGS.put("141483::0", false);  //ig_studio_muse_saved_upsell::enable_save_bottomsheet_upsell
+        BOOL_FLAGS.put("141483::1", false);  //ig_studio_muse_saved_upsell::enable_saved_surface_upsell
+        BOOL_FLAGS.put("141483::2", false);  //ig_studio_muse_saved_upsell::enable_saved_surface_collections_inline_banner
         // Upstream v3.9.0 commented these two out (server-side dependent);
         // our metaAiFlags() keeps them under the disable_meta_ai toggle instead.
     }
